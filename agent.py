@@ -1,12 +1,14 @@
 """Research assistant agent built with LangGraph: planner -> researcher -> responder."""
 import operator
 import os
+import sys
 from functools import cache
 from typing import Annotated, TypedDict
 
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 
 from tools import TOOL_DECLARATIONS, TOOLS
@@ -62,6 +64,7 @@ def researcher(state: State):
     for call in types.Content.model_validate(state["messages"][-1]).parts:
         if call.function_call:
             fc = call.function_call
+            print(f"  [tool] {fc.name}({fc.args.get('query')!r})")
             text, found = TOOLS[fc.name](**fc.args)
             sources += found
             parts.append(types.Part.from_function_response(name=fc.name, response={"result": text}, id=fc.id))
@@ -103,7 +106,21 @@ def answer_text(state):
     return "".join(p.get("text", "") for p in state["messages"][-1]["parts"] if not p.get("thought"))
 
 
+def main():
+    # Each thread_id is a separate conversation saved in SQLite, so it survives restarts.
+    thread = sys.argv[1] if len(sys.argv) > 1 else "default"
+    config = {"configurable": {"thread_id": thread}}
+    with SqliteSaver.from_conn_string("checkpoints.db") as saver:
+        graph = build_graph(saver)
+        saved = graph.get_state(config).values.get("messages", [])
+        print(f"Thread '{thread}' with {len(saved)} saved messages. Commands: sources, quit")
+        while (q := input("\nYou: ").strip()) != "quit":
+            if q == "sources":
+                print("\n".join(sorted(set(graph.get_state(config).values.get("sources", [])))) or "No sources yet.")
+            elif q:
+                result = graph.invoke({"messages": [user_msg(q)], "steps": 0}, config)
+                print("\nAgent:", answer_text(result))
+
+
 if __name__ == "__main__":
-    question = input("Research topic: ")
-    result = build_graph().invoke({"messages": [user_msg(question)], "steps": 0})
-    print(answer_text(result))
+    main()
