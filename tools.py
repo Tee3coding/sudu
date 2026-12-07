@@ -1,4 +1,5 @@
 """Research tools: Wikipedia search and a small local knowledge base."""
+import html
 import json
 import re
 import urllib.parse
@@ -20,7 +21,7 @@ def web_search(query: str) -> tuple[str, list[str]]:
         return f"No Wikipedia results for '{query}'.", []
     sources = ["https://en.wikipedia.org/wiki/" + h["title"].replace(" ", "_") for h in hits]
     text = "\n".join(
-        f"[{src}] {h['title']}: {re.sub('<[^>]+>', '', h['snippet'])}" for h, src in zip(hits, sources)
+        f"[{src}] {h['title']}: {html.unescape(re.sub('<[^>]+>', '', h['snippet']))}" for h, src in zip(hits, sources)
     )
     return text, sources
 

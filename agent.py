@@ -14,7 +14,7 @@ from langgraph.graph import END, START, StateGraph
 from tools import TOOL_DECLARATIONS, TOOLS
 
 load_dotenv()
-MODEL = os.getenv("MODEL", "gemini-3.8-flash")
+MODEL = os.getenv("MODEL", "gemini-3.5-flash-lite")
 MAX_STEPS = 3  # research rounds per question, so the loop always ends
 
 SYSTEM = """You are a research assistant. Research the user's question with your tools: \
@@ -33,7 +33,9 @@ class State(TypedDict):
 
 @cache
 def client():
-    return genai.Client()  # reads GEMINI_API_KEY
+    # Reads GEMINI_API_KEY. Retries busy/rate-limit errors (429, 503) with backoff.
+    retry = types.HttpRetryOptions(attempts=4, initial_delay=2, http_status_codes=[429, 500, 503])
+    return genai.Client(http_options=types.HttpOptions(retry_options=retry))
 
 
 def ask_gemini(messages, mode="AUTO"):
@@ -80,8 +82,9 @@ def researcher(state: State):
 
 def responder(state: State):
     """Write the final answer with citations."""
-    _, msg = ask_gemini(state["messages"], mode="NONE")
-    return {"messages": [msg]}
+    nudge = user_msg("Research is finished. Write the final answer to my question now from the results above. Do not call any tools.")
+    _, msg = ask_gemini(state["messages"] + [nudge], mode="NONE")
+    return {"messages": [nudge, msg]}
 
 
 def after_planner(state: State):
@@ -128,9 +131,9 @@ def main():
             elif q:
                 try:
                     result = graph.invoke({"messages": [user_msg(q)], "steps": 0}, config)
-                    print("\nAgent:", answer_text(result))
+                    print("\nAgent:", answer_text(result) or "(no answer came back, please ask again)")
                 except errors.APIError as e:
-                    print(f"\nGemini API error ({e.code}): {e.message}. Please try again.")
+                    print(f"\nGemini API error ({e.code}): {e.message.rstrip('.')}. Please try again.")
 
 
 if __name__ == "__main__":
