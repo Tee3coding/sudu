@@ -1,0 +1,5 @@
+Retrieval-Augmented Generation (RAG)
+
+RAG grounds a language model's answer in retrieved documents. A retriever finds the passages most relevant to the query (keyword search such as BM25, or vector similarity over embeddings), and the model answers from those passages. Citing the passages lets a reader check the answer.
+
+Common failure modes: retrieving the wrong passages, passages that contradict each other, and the model answering from memory instead of from the context. Re-ranking and asking the model to cite sources reduce these.

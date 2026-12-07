@@ -1,0 +1,5 @@
+AI Agents
+
+An AI agent is a language model that runs in a loop: it decides on an action, calls a tool, reads the result and decides again until the task is done. Tool calling (also called function calling) lets the model return a structured request, such as a tool name and its arguments, which the program then executes.
+
+Good agent design keeps the loop bounded with a step limit, handles tool errors by reporting them back to the model instead of crashing, and separates planning from answering so each step has one job.

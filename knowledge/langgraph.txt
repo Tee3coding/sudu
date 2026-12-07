@@ -1,0 +1,5 @@
+LangGraph
+
+LangGraph is a library for building stateful agent workflows as graphs. Each node is a function that reads the shared state and returns an update. Edges decide which node runs next. Conditional edges pick the next node with a routing function, which is how an agent loops between thinking and tool use.
+
+State is a typed dict. Reducers such as operator.add control how node updates merge into it. A checkpointer (in memory, SQLite or Postgres) saves the state after every step under a thread_id, so a conversation can be resumed later, even after a restart.
