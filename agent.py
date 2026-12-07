@@ -7,7 +7,7 @@ from typing import Annotated, TypedDict
 
 from dotenv import load_dotenv
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 
@@ -65,9 +65,15 @@ def researcher(state: State):
         if call.function_call:
             fc = call.function_call
             print(f"  [tool] {fc.name}({fc.args.get('query')!r})")
-            text, found = TOOLS[fc.name](**fc.args)
-            sources += found
-            parts.append(types.Part.from_function_response(name=fc.name, response={"result": text}, id=fc.id))
+            try:
+                text, found = TOOLS[fc.name](**fc.args)
+                sources += found
+                response = {"result": text}
+            except Exception as e:
+                # Report the failure to Gemini so it can try the other tool or explain, instead of crashing.
+                print(f"  [tool] {fc.name} failed: {e}")
+                response = {"error": f"{fc.name} failed ({e}). Use another tool or answer with what you have."}
+            parts.append(types.Part.from_function_response(name=fc.name, response=response, id=fc.id))
     reply = types.Content(role="user", parts=parts).model_dump(mode="json", exclude_none=True)
     return {"messages": [reply], "sources": sources, "steps": state["steps"] + 1}
 
@@ -107,6 +113,8 @@ def answer_text(state):
 
 
 def main():
+    if not (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")):
+        sys.exit("No Gemini API key found. Copy .env.example to .env and add your GEMINI_API_KEY.")
     # Each thread_id is a separate conversation saved in SQLite, so it survives restarts.
     thread = sys.argv[1] if len(sys.argv) > 1 else "default"
     config = {"configurable": {"thread_id": thread}}
@@ -118,8 +126,11 @@ def main():
             if q == "sources":
                 print("\n".join(sorted(set(graph.get_state(config).values.get("sources", [])))) or "No sources yet.")
             elif q:
-                result = graph.invoke({"messages": [user_msg(q)], "steps": 0}, config)
-                print("\nAgent:", answer_text(result))
+                try:
+                    result = graph.invoke({"messages": [user_msg(q)], "steps": 0}, config)
+                    print("\nAgent:", answer_text(result))
+                except errors.APIError as e:
+                    print(f"\nGemini API error ({e.code}): {e.message}. Please try again.")
 
 
 if __name__ == "__main__":
