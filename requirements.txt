@@ -1,0 +1,4 @@
+google-genai>=3.7
+langgraph>=1.2
+langgraph-checkpoint-sqlite>=3.1
+python-dotenv>=1.2

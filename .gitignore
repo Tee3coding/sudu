@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Secrets (API keys live here)
+.env
+
+# Saved conversation state, created at runtime
+checkpoints.db*
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Demo recordings (too big for git)
+*.mp4
+*.mov
