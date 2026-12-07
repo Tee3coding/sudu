@@ -1,0 +1,109 @@
+"""Research assistant agent built with LangGraph: planner -> researcher -> responder."""
+import operator
+import os
+from functools import cache
+from typing import Annotated, TypedDict
+
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
+from langgraph.graph import END, START, StateGraph
+
+from tools import TOOL_DECLARATIONS, TOOLS
+
+load_dotenv()
+MODEL = os.getenv("MODEL", "gemini-3.8-flash")
+MAX_STEPS = 3  # research rounds per question, so the loop always ends
+
+SYSTEM = """You are a research assistant. Research the user's question with your tools: \
+web_search for general facts and doc_retrieval for the local notes on AI agents, LangGraph and RAG. \
+Call several tools at once when useful, and stop once you have enough information. \
+In your final answer, cite sources inline as [1], [2] and end with a "Sources:" list of the \
+URLs or file paths you used. If the tools found nothing useful, say so."""
+
+
+class State(TypedDict):
+    messages: Annotated[list, operator.add]  # Gemini Content objects stored as JSON dicts
+    sources: Annotated[list, operator.add]
+    steps: int
+    wants_tools: bool
+
+
+@cache
+def client():
+    return genai.Client()  # reads GEMINI_API_KEY
+
+
+def ask_gemini(messages, mode="AUTO"):
+    """mode AUTO lets Gemini call tools; NONE forces a plain text answer."""
+    config = types.GenerateContentConfig(
+        system_instruction=SYSTEM,
+        tools=[types.Tool(function_declarations=TOOL_DECLARATIONS)],
+        tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(mode=mode)),
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),  # the graph runs tools
+    )
+    resp = client().models.generate_content(
+        model=MODEL, contents=[types.Content.model_validate(m) for m in messages], config=config
+    )
+    return resp, resp.candidates[0].content.model_dump(mode="json", exclude_none=True)
+
+
+def planner(state: State):
+    """Decide whether more research is needed and which tools to call."""
+    resp, msg = ask_gemini(state["messages"])
+    if resp.function_calls:
+        return {"messages": [msg], "wants_tools": True}
+    return {"wants_tools": False}  # nothing to look up, the responder answers
+
+
+def researcher(state: State):
+    """Run every tool call the planner asked for."""
+    parts, sources = [], []
+    for call in types.Content.model_validate(state["messages"][-1]).parts:
+        if call.function_call:
+            fc = call.function_call
+            text, found = TOOLS[fc.name](**fc.args)
+            sources += found
+            parts.append(types.Part.from_function_response(name=fc.name, response={"result": text}, id=fc.id))
+    reply = types.Content(role="user", parts=parts).model_dump(mode="json", exclude_none=True)
+    return {"messages": [reply], "sources": sources, "steps": state["steps"] + 1}
+
+
+def responder(state: State):
+    """Write the final answer with citations."""
+    _, msg = ask_gemini(state["messages"], mode="NONE")
+    return {"messages": [msg]}
+
+
+def after_planner(state: State):
+    return "researcher" if state["wants_tools"] else "responder"
+
+
+def after_researcher(state: State):
+    return "planner" if state["steps"] < MAX_STEPS else "responder"
+
+
+def build_graph(checkpointer=None):
+    g = StateGraph(State)
+    g.add_node("planner", planner)
+    g.add_node("researcher", researcher)
+    g.add_node("responder", responder)
+    g.add_edge(START, "planner")
+    g.add_conditional_edges("planner", after_planner, ["researcher", "responder"])
+    g.add_conditional_edges("researcher", after_researcher, ["planner", "responder"])
+    g.add_edge("responder", END)
+    return g.compile(checkpointer=checkpointer)
+
+
+def user_msg(text):
+    return {"role": "user", "parts": [{"text": text}]}
+
+
+def answer_text(state):
+    return "".join(p.get("text", "") for p in state["messages"][-1]["parts"] if not p.get("thought"))
+
+
+if __name__ == "__main__":
+    question = input("Research topic: ")
+    result = build_graph().invoke({"messages": [user_msg(question)], "steps": 0})
+    print(answer_text(result))
