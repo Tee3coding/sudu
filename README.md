@@ -7,7 +7,7 @@ A command-line research assistant built with LangGraph. Give it a topic and it p
 - **2 tools, called through Gemini function calling:**
   - `web_search`: the Wikipedia search API (free, no key)
   - `doc_retrieval`: keyword search over the notes in `knowledge/`
-- **Sources:** answers cite `[1]`, `[2]` and end with a sources list. Typing `sources` shows every source used in the conversation so far.
+- **Sources:** answers cite `[1]`, `[2]` and end with a sources list. Typing `sources` lists everything the tools retrieved in the conversation so far.
 - **State persistence:** a SQLite checkpointer saves each conversation under a thread id.
 - **Error handling:** a failing tool (for example, no internet) is reported back to the model, which then uses the other tool or explains the problem. A Gemini API error or a missing key prints a clear message instead of a crash.
 
@@ -33,23 +33,36 @@ python agent.py my-topic   # starts or resumes the thread called "my-topic"
 
 Commands in the chat: `sources` lists the sources used so far, and `quit` exits.
 
-What a session looks like (answer shortened):
+A real session with `gemini-3.5-flash-lite` (answers shortened):
 ```
 Thread 'demo' with 0 saved messages. Commands: sources, quit
 
 You: How does LangGraph keep state between turns, and who created it?
-  [tool] doc_retrieval('LangGraph state checkpointer')
-  [tool] web_search('LangGraph LangChain')
+  [tool] doc_retrieval('LangGraph keep state between turns created by')
+  [tool] web_search('who created LangGraph')
+  [tool] web_search('LangGraph creator company LangChain')
 
-Agent: LangGraph saves the graph state after every step with a checkpointer [1] ...
+Agent: **Who created it?**
+LangGraph was created by **LangChain** (the company/team behind the LangChain framework).
+...
+2. **Checkpointers:** A checkpointer (which can store data in-memory, SQLite, or Postgres)
+   automatically saves the state after every step under a specific `thread_id` [1].
+...
 Sources:
-[1] knowledge/langgraph.txt
-[2] https://en.wikipedia.org/wiki/LangChain
+- Local knowledge base: `knowledge/langgraph.txt`
 
 You: quit
 ```
 
-If you run `python agent.py demo` again, the agent still remembers this conversation.
+After a restart, the same thread picks up where it left off:
+```
+> python agent.py demo
+Thread 'demo' with 9 saved messages. Commands: sources, quit
+
+You: What was the first thing I asked you?
+
+Agent: The first thing you asked me was: "How does LangGraph keep state between turns, and who created it?"
+```
 
 ## Project structure
 ```

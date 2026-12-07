@@ -28,7 +28,7 @@ The compiled graph uses a `SqliteSaver` checkpointer. Each run of `python agent.
 
 ## 2. Design decisions and trade-offs
 - **Gemini SDK directly instead of LangChain wrappers.** Fewer dependencies and less code. Tool calling uses Gemini's native function declarations. Automatic function calling is switched off so that the graph, not the SDK, runs the tools. The trade-off is that switching to another LLM means rewriting `ask_gemini`.
-- **Separate planner and responder.** Each node has one job, and the final answer is always written with tools disabled, so it can't end on a dangling tool call. The cost is one extra model call when no research is needed, because the planner's draft is discarded.
+- **Separate planner and responder.** Each node has one job, and the final answer is always written with tools disabled, so it can't end on a dangling tool call. The cost is one extra model call when no research is needed, because the planner's draft is discarded. In testing, `gemini-3.5-flash-lite` sometimes ignored the "no tools" mode and asked for yet another search, copying the tool-call pattern from the history. The responder now also adds a short "research is finished, answer now" message, which fixed it.
 - **Bounded loop (`MAX_STEPS = 3`).** This stops a model that keeps searching from running forever. After three rounds the responder answers with what it has.
 - **Wikipedia API for web search.** It's free, needs no key and returns real URLs, which makes the sources checkable. The trade-off is that Wikipedia covers less than a general web search engine.
 - **Keyword search for local docs.** It's simple and needs no embeddings model. It misses synonyms that vector search would catch.
@@ -40,7 +40,8 @@ The compiled graph uses a `SqliteSaver` checkpointer. Each run of `python agent.
 - Streaming output and a small web UI, for example in Streamlit
 - Summarizing old turns when a conversation gets long, to keep requests small
 - Tests with a mocked model in CI, and an evaluation set to measure answer quality and citation accuracy
-- Retries with backoff for rate limits, and rolling back a half-finished turn when the API fails mid-run
+- Rolling back a half-finished turn when the API still fails after retries (busy and rate-limit errors are already retried with backoff)
+- Filtering off-topic Wikipedia hits before they reach the model; Wikipedia's search sometimes returns unrelated pages for question-style queries
 
 ## 4. Challenge: keeping Gemini's conversation intact in the checkpoint
 Gemini's responses are `Content` objects that can carry a binary `thought_signature`. Gemini expects that signature back unchanged in later requests that continue a tool-calling exchange. Storing the objects directly in LangGraph state worked, but the SQLite checkpointer warned that deserializing unregistered `google.genai` types will be blocked in a future LangGraph version.
