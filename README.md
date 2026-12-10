@@ -15,7 +15,7 @@ A command-line research assistant built with LangGraph. Give it a topic and it p
 You need Python 3.10+ and a Gemini API key, which you can get free from [Google AI Studio](https://aistudio.google.com/apikey).
 
 ```bash
-git clone <this-repo-url>
+git clone https://github.com/Tee3coding/sudu
 cd sudu
 python -m venv .venv
 .venv\Scripts\activate          # Windows; on macOS/Linux: source .venv/bin/activate
@@ -32,37 +32,6 @@ python agent.py my-topic   # starts or resumes the thread called "my-topic"
 ```
 
 Commands in the chat: `sources` lists the sources used so far, and `quit` exits.
-
-A real session with `gemini-3.5-flash-lite` (answers shortened):
-```
-Thread 'demo' with 0 saved messages. Commands: sources, quit
-
-You: How does LangGraph keep state between turns, and who created it?
-  [tool] doc_retrieval('LangGraph keep state between turns created by')
-  [tool] web_search('who created LangGraph')
-  [tool] web_search('LangGraph creator company LangChain')
-
-Agent: **Who created it?**
-LangGraph was created by **LangChain** (the company/team behind the LangChain framework).
-...
-2. **Checkpointers:** A checkpointer (which can store data in-memory, SQLite, or Postgres)
-   automatically saves the state after every step under a specific `thread_id` [1].
-...
-Sources:
-- Local knowledge base: `knowledge/langgraph.txt`
-
-You: quit
-```
-
-After a restart, the same thread picks up where it left off:
-```
-> python agent.py demo
-Thread 'demo' with 9 saved messages. Commands: sources, quit
-
-You: What was the first thing I asked you?
-
-Agent: The first thing you asked me was: "How does LangGraph keep state between turns, and who created it?"
-```
 
 ## Project structure
 ```
